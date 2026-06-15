@@ -1,4 +1,0 @@
-com/flashsale/service/OrderServiceTest.class
-com/flashsale/service/IdempotencyServiceTest.class
-com/flashsale/scheduler/OrderExpirySchedulerTest.class
-com/flashsale/service/PaymentServiceTest.class
