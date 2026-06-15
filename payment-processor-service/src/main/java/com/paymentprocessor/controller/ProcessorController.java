@@ -9,13 +9,15 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+@Profile("!prod")  // force endpoint must never run in production
 @RestController
 @RequestMapping("/api/processor")
 @RequiredArgsConstructor
-@Tag(name = "Processor", description = "Payment processor control — for testing only")
+@Tag(name = "Processor", description = "Payment processor control — for testing only (disabled in prod profile)")
 public class ProcessorController {
 
     private final PaymentSimulatorService paymentSimulatorService;

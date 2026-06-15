@@ -25,6 +25,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneric(Exception ex) {
         log.error("Unexpected error in payment-processor", ex);
-        return ResponseEntity.internalServerError().body(Map.of("error", ex.getMessage()));
+        // Return generic message — detail stays in server logs only
+        return ResponseEntity.internalServerError().body(Map.of("error", "An unexpected error occurred"));
     }
 }
