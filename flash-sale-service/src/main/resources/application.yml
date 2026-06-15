@@ -1,0 +1,56 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: flash-sale-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/flash_sale_db
+    username: flashsale
+    password: flashsale123
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: flash-sale-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.flashsale.kafka.event,com.paymentprocessor.kafka.event"
+
+app:
+  kafka:
+    topics:
+      payment-requested: payment.requested
+      payment-success: payment.success
+      payment-failed: payment.failed
+      payment-requested-dlq: payment.requested.DLQ
+      payment-result-dlq: payment.result.DLQ
+  order:
+    expiry-minutes: 2
+  idempotency:
+    ttl-hours: 24
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,57 @@
+package com.flashsale.config;
+
+import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.TopicPartition;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
+
+// Kafka concepts explained:
+// - Topic: a named queue/channel (like a Slack channel for messages)
+// - Partition: a topic can be split into partitions for parallelism (3 partitions = 3 consumers can read in parallel)
+// - DLQ (Dead Letter Queue): a special topic where messages go after failing all retries
+// - DefaultErrorHandler: Spring's built-in retry + DLQ router
+@Slf4j
+@Configuration
+public class KafkaConfig {
+
+    @Value("${app.kafka.topics.payment-requested}") private String paymentRequested;
+    @Value("${app.kafka.topics.payment-success}") private String paymentSuccess;
+    @Value("${app.kafka.topics.payment-failed}") private String paymentFailed;
+    @Value("${app.kafka.topics.payment-requested-dlq}") private String paymentRequestedDlq;
+    @Value("${app.kafka.topics.payment-result-dlq}") private String paymentResultDlq;
+
+    @Bean public NewTopic paymentRequestedTopic() {
+        return TopicBuilder.name(paymentRequested).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic paymentSuccessTopic() {
+        return TopicBuilder.name(paymentSuccess).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic paymentFailedTopic() {
+        return TopicBuilder.name(paymentFailed).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic paymentRequestedDlqTopic() {
+        return TopicBuilder.name(paymentRequestedDlq).partitions(1).replicas(1).build();
+    }
+    @Bean public NewTopic paymentResultDlqTopic() {
+        return TopicBuilder.name(paymentResultDlq).partitions(1).replicas(1).build();
+    }
+
+    // Retry 3 times (1 second apart), then route to DLQ
+    @Bean
+    public DefaultErrorHandler errorHandler(KafkaTemplate<String, Object> kafkaTemplate) {
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,
+                (record, ex) -> {
+                    log.error("Routing failed message to DLQ. Topic: {}, Key: {}, Error: {}",
+                            record.topic(), record.key(), ex.getMessage());
+                    return new TopicPartition(record.topic() + ".DLQ", 0);
+                });
+        return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3L));
+    }
+}
