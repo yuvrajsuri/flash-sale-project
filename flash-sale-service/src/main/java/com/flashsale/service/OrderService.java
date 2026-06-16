@@ -38,7 +38,9 @@ public class OrderService {
     private static final String IDEMPOTENCY_PREFIX = "idempotency:order:";
 
     // Entry point: handles idempotency BEFORE acquiring the lock
-    // This prevents hammering Redis/DB for already-processed requests
+    // @Transactional here (not on createOrderWithinLock) because Spring's proxy cannot
+    // intercept internal this.createOrderWithinLock() calls (self-invocation limitation).
+    @Transactional
     public OrderResponse createOrder(String idempotencyKey, CreateOrderRequest request) {
         String redisKey = IDEMPOTENCY_PREFIX + idempotencyKey;
 
@@ -77,8 +79,7 @@ public class OrderService {
         }
     }
 
-    // All critical business logic runs inside the lock
-    @Transactional
+    // All critical business logic runs inside the lock (participates in the outer @Transactional)
     public OrderResponse createOrderWithinLock(String idempotencyKey, CreateOrderRequest request) {
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
