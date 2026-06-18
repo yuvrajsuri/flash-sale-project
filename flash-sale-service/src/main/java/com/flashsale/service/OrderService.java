@@ -7,7 +7,10 @@ import com.flashsale.entity.OrderStatus;
 import com.flashsale.entity.Product;
 import com.flashsale.exception.BusinessException;
 import com.flashsale.exception.ErrorCode;
+import com.flashsale.kafka.event.RefundRequestedEvent;
+import com.flashsale.kafka.producer.PaymentEventProducer;
 import com.flashsale.repository.OrderRepository;
+import com.flashsale.repository.PaymentRepository;
 import com.flashsale.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +19,9 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -28,8 +34,17 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final PaymentRepository paymentRepository;
     private final IdempotencyService idempotencyService;
     private final RedissonClient redissonClient;
+    private final PaymentEventProducer paymentEventProducer;
+
+    // Only these statuses are cancellable
+    private static final Set<OrderStatus> CANCELLABLE_STATUSES = EnumSet.of(
+            OrderStatus.PENDING,
+            OrderStatus.PAYMENT_PENDING,
+            OrderStatus.CONFIRMED
+    );
 
     @Value("${app.order.expiry-minutes:2}")
     private int expiryMinutes;
@@ -138,9 +153,10 @@ public class OrderService {
             if (order.getStatus() != OrderStatus.PAYMENT_PENDING) return; // idempotency guard
             order.setStatus(OrderStatus.CONFIRMED);
             orderRepository.save(order);
-            // Release reserved_stock — sale is now final, stock is "sold"
-            productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
-            log.info("Order {} confirmed", orderNumber);
+            // confirmSale: permanently reduces stock AND releases reservedStock
+            // This is different from releaseStock which only releases the reservation
+            productRepository.confirmSale(order.getProduct().getId(), order.getQuantity());
+            log.info("Order {} confirmed, stock permanently sold", orderNumber);
         });
     }
 
@@ -153,6 +169,81 @@ public class OrderService {
             orderRepository.save(order);
             productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
             log.info("Order {} marked PAYMENT_FAILED, stock released", orderNumber);
+        });
+    }
+
+    // Cancel endpoint entry point — handles all three cancellable states
+    @Transactional
+    public OrderResponse cancelOrder(String orderNumber) {
+        Order order = orderRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
+
+        if (!CANCELLABLE_STATUSES.contains(order.getStatus())) {
+            throw new BusinessException(ErrorCode.CANCEL_NOT_ALLOWED,
+                    "Cannot cancel order in status: " + order.getStatus());
+        }
+
+        if (order.getStatus() == OrderStatus.CONFIRMED) {
+            // Payment was already taken — must refund via payment-processor
+            return initiateRefund(order);
+        } else {
+            // PENDING or PAYMENT_PENDING — no money moved yet, cancel immediately
+            return cancelImmediately(order);
+        }
+    }
+
+    // For PENDING / PAYMENT_PENDING — no payment to refund, just free the stock
+    private OrderResponse cancelImmediately(Order order) {
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
+        log.info("Order {} cancelled immediately (no payment taken)", order.getOrderNumber());
+        return OrderResponse.from(order);
+    }
+
+    // For CONFIRMED — payment was taken, publish refund.requested to Kafka
+    private OrderResponse initiateRefund(Order order) {
+        order.setStatus(OrderStatus.REFUND_PENDING);
+        orderRepository.save(order);
+
+        // Look up the payment record to get paymentNumber for the event
+        String paymentId = paymentRepository.findByOrderId(order.getId())
+                .map(p -> p.getPaymentNumber())
+                .orElseThrow(() -> new BusinessException(ErrorCode.REFUND_NOT_FOUND));
+
+        paymentEventProducer.publishRefundRequested(RefundRequestedEvent.builder()
+                .orderId(order.getOrderNumber())
+                .paymentId(paymentId)
+                .amount(order.getTotalAmount())
+                .build());
+
+        log.info("Order {} moved to REFUND_PENDING, refund.requested published", order.getOrderNumber());
+        return OrderResponse.from(order);
+    }
+
+    // Called when Kafka delivers refund.success from payment-processor
+    @Transactional
+    public void handleRefundSuccess(String orderNumber) {
+        orderRepository.findByOrderNumber(orderNumber).ifPresent(order -> {
+            if (order.getStatus() != OrderStatus.REFUND_PENDING) return; // idempotency guard
+            order.setStatus(OrderStatus.REFUNDED);
+            orderRepository.save(order);
+            // Restore the stock that was permanently sold — the item is back in inventory
+            productRepository.restoreStock(order.getProduct().getId(), order.getQuantity());
+            log.info("Order {} refunded, stock restored", orderNumber);
+        });
+    }
+
+    // Called when Kafka delivers refund.failed from payment-processor
+    @Transactional
+    public void handleRefundFailed(String orderNumber) {
+        orderRepository.findByOrderNumber(orderNumber).ifPresent(order -> {
+            if (order.getStatus() != OrderStatus.REFUND_PENDING) return; // idempotency guard
+            // Revert back to CONFIRMED — refund failed, order is still valid
+            order.setStatus(OrderStatus.CONFIRMED);
+            orderRepository.save(order);
+            log.warn("Refund FAILED for order {} — reverted to CONFIRMED, ops investigation needed",
+                    orderNumber);
         });
     }
 }

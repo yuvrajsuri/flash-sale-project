@@ -30,7 +30,6 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.flashsale.kafka.event,com.paymentprocessor.kafka.event"
-        spring.json.value.default.type: com.paymentprocessor.kafka.event.PaymentRequestedEvent
 
 app:
   kafka:
@@ -39,6 +38,10 @@ app:
       payment-success: payment.success
       payment-failed: payment.failed
       payment-requested-dlq: payment.requested.DLQ
+      refund-requested: refund.requested
+      refund-success: refund.success
+      refund-failed: refund.failed
+      refund-requested-dlq: refund.requested.DLQ
   payment:
     success-rate: 0.8
 

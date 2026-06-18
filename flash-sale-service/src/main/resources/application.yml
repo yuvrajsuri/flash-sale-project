@@ -45,6 +45,10 @@ app:
       payment-failed: payment.failed
       payment-requested-dlq: payment.requested.DLQ
       payment-result-dlq: payment.result.DLQ
+      refund-requested: refund.requested
+      refund-success: refund.success
+      refund-failed: refund.failed
+      refund-result-dlq: refund.result.DLQ
   order:
     expiry-minutes: 2
   idempotency:

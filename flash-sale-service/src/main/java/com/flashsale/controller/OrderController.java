@@ -35,4 +35,10 @@ public class OrderController {
     public ResponseEntity<OrderResponse> getOrder(@PathVariable Long id) {
         return ResponseEntity.ok(orderService.getOrder(id));
     }
+
+    @PostMapping("/{orderNumber}/cancel")
+    @Operation(summary = "Cancel an order. PENDING/PAYMENT_PENDING → cancelled immediately. CONFIRMED → refund initiated via Kafka.")
+    public ResponseEntity<OrderResponse> cancelOrder(@PathVariable String orderNumber) {
+        return ResponseEntity.ok(orderService.cancelOrder(orderNumber));
+    }
 }

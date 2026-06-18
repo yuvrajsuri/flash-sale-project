@@ -4,6 +4,8 @@ import com.paymentprocessor.entity.ProcessorPayment;
 import com.paymentprocessor.entity.ProcessorPaymentStatus;
 import com.paymentprocessor.kafka.event.PaymentRequestedEvent;
 import com.paymentprocessor.kafka.event.PaymentResultEvent;
+import com.paymentprocessor.kafka.event.RefundRequestedEvent;
+import com.paymentprocessor.kafka.event.RefundResultEvent;
 import com.paymentprocessor.kafka.producer.PaymentResultProducer;
 import com.paymentprocessor.repository.ProcessorPaymentRepository;
 import lombok.RequiredArgsConstructor;
@@ -72,10 +74,47 @@ public class PaymentSimulatorService {
         log.info("Processed payment for orderId={} result={}", event.getOrderId(), status);
     }
 
-    // Mode 1: random (80/20), Mode 2: forced via forceStatus field
+    // Refunds succeed 95% of the time (banks rarely reject refunds)
+    @Transactional
+    public void processRefund(RefundRequestedEvent event) {
+        // Idempotency: if we already processed a refund for this orderId, skip
+        processorPaymentRepository.findByOrderId(event.getOrderId()).ifPresent(existingPayment -> {
+            if (existingPayment.getStatus() == ProcessorPaymentStatus.REFUNDED) {
+                log.warn("Duplicate refund.requested for orderId: {} — already refunded, skipping",
+                        event.getOrderId());
+                return;
+            }
+            // Mark the original payment record as REFUNDED
+            existingPayment.setStatus(ProcessorPaymentStatus.REFUNDED);
+            processorPaymentRepository.save(existingPayment);
+        });
+
+        boolean isSuccess = determineOutcome(event.getForceStatus(), 0.95);
+
+        RefundResultEvent result = RefundResultEvent.builder()
+                .orderId(event.getOrderId())
+                .paymentId(event.getPaymentId())
+                .status(isSuccess ? "SUCCESS" : "FAILED")
+                .reason(isSuccess ? "Refund approved by gateway" : "Refund rejected by gateway")
+                .build();
+
+        if (isSuccess) {
+            paymentResultProducer.publishRefundSuccess(result);
+        } else {
+            paymentResultProducer.publishRefundFailed(result);
+        }
+
+        log.info("Processed refund for orderId={} result={}", event.getOrderId(), result.getStatus());
+    }
+
+    // Mode 1: random with configurable rate, Mode 2: forced via forceStatus field
     private boolean determineOutcome(String forceStatus) {
+        return determineOutcome(forceStatus, successRate);
+    }
+
+    private boolean determineOutcome(String forceStatus, double rate) {
         if ("SUCCESS".equalsIgnoreCase(forceStatus)) return true;
         if ("FAILED".equalsIgnoreCase(forceStatus)) return false;
-        return random.nextDouble() < successRate;
+        return random.nextDouble() < rate;
     }
 }

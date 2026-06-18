@@ -16,7 +16,8 @@ public class PaymentRequestConsumer {
 
     @KafkaListener(
             topics = "${app.kafka.topics.payment-requested}",
-            groupId = "${spring.kafka.consumer.group-id}"
+            groupId = "${spring.kafka.consumer.group-id}",
+            containerFactory = "kafkaListenerContainerFactory"
     )
     public void consume(PaymentRequestedEvent event) {
         log.info("Received payment.requested for orderId={}", event.getOrderId());

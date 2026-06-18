@@ -4,7 +4,9 @@ import com.flashsale.dto.request.CreateOrderRequest;
 import com.flashsale.entity.*;
 import com.flashsale.exception.BusinessException;
 import com.flashsale.exception.ErrorCode;
+import com.flashsale.kafka.producer.PaymentEventProducer;
 import com.flashsale.repository.OrderRepository;
+import com.flashsale.repository.PaymentRepository;
 import com.flashsale.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,14 +27,17 @@ class OrderServiceTest {
 
     @Mock private OrderRepository orderRepository;
     @Mock private ProductRepository productRepository;
+    @Mock private PaymentRepository paymentRepository;
     @Mock private IdempotencyService idempotencyService;
     @Mock private RedissonClient redissonClient;
+    @Mock private PaymentEventProducer paymentEventProducer;
 
     private OrderService orderService;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderService(orderRepository, productRepository, idempotencyService, redissonClient);
+        orderService = new OrderService(orderRepository, productRepository, paymentRepository,
+                idempotencyService, redissonClient, paymentEventProducer);
     }
 
     private Product activeProduct() {
@@ -144,7 +149,7 @@ class OrderServiceTest {
         orderService.handlePaymentSuccess("ORD-001");
 
         assertThat(o.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-        verify(productRepository).releaseStock(1L, 2);
+        verify(productRepository).confirmSale(1L, 2);
     }
 
     @Test

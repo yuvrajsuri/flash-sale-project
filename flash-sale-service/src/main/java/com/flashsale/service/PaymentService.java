@@ -104,4 +104,15 @@ public class PaymentService {
             }
         });
     }
+
+    // Called when refund.success arrives — marks the payment as REFUNDED
+    @Transactional
+    public void refundPayment(String paymentNumber) {
+        paymentRepository.findByPaymentNumber(paymentNumber).ifPresent(payment -> {
+            if (payment.getStatus() == PaymentStatus.REFUNDED) return; // idempotency guard
+            payment.setStatus(PaymentStatus.REFUNDED);
+            paymentRepository.save(payment);
+            log.info("Payment {} marked as REFUNDED", paymentNumber);
+        });
+    }
 }
