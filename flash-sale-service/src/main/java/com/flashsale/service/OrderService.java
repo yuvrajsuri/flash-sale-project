@@ -7,7 +7,10 @@ import com.flashsale.entity.OrderStatus;
 import com.flashsale.entity.Product;
 import com.flashsale.exception.BusinessException;
 import com.flashsale.exception.ErrorCode;
+import com.flashsale.kafka.event.RefundRequestedEvent;
+import com.flashsale.kafka.producer.PaymentEventProducer;
 import com.flashsale.repository.OrderRepository;
+import com.flashsale.repository.PaymentRepository;
 import com.flashsale.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +19,9 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -28,8 +34,17 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final PaymentRepository paymentRepository;
     private final IdempotencyService idempotencyService;
     private final RedissonClient redissonClient;
+    private final PaymentEventProducer paymentEventProducer;
+
+    // Only these statuses are cancellable
+    private static final Set<OrderStatus> CANCELLABLE_STATUSES = EnumSet.of(
+            OrderStatus.PENDING,
+            OrderStatus.PAYMENT_PENDING,
+            OrderStatus.CONFIRMED
+    );
 
     @Value("${app.order.expiry-minutes:2}")
     private int expiryMinutes;
@@ -138,9 +153,10 @@ public class OrderService {
             if (order.getStatus() != OrderStatus.PAYMENT_PENDING) return; // idempotency guard
             order.setStatus(OrderStatus.CONFIRMED);
             orderRepository.save(order);
-            // Release reserved_stock — sale is now final, stock is "sold"
-            productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
-            log.info("Order {} confirmed", orderNumber);
+            // confirmSale: permanently reduces stock AND releases reservedStock
+            // This is different from releaseStock which only releases the reservation
+            productRepository.confirmSale(order.getProduct().getId(), order.getQuantity());
+            log.info("Order {} confirmed, stock permanently sold", orderNumber);
         });
     }
 
@@ -154,5 +170,32 @@ public class OrderService {
             productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
             log.info("Order {} marked PAYMENT_FAILED, stock released", orderNumber);
         });
+    }
+
+    @Transactional
+    public OrderResponse cancelOrder(String orderNumber) {
+        Order order = orderRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
+
+        if (!CANCELLABLE_STATUSES.contains(order.getStatus())) {
+            throw new BusinessException(ErrorCode.CANCEL_NOT_ALLOWED,
+                    "Cannot cancel order in status: " + order.getStatus());
+        }
+
+        if (order.getStatus() == OrderStatus.CONFIRMED) {
+            // Payment was already taken — must refund via payment-processor
+            return initiateRefund(order);
+        } else {
+            // PENDING or PAYMENT_PENDING — no money moved yet, cancel immediately
+            return cancelImmediately(order);
+        }
+    }
+
+    private OrderResponse cancelImmediately(Order order) {
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        productRepository.releaseStock(order.getProduct().getId(), order.getQuantity());
+        log.info("Order {} cancelled immediately (no payment taken)", order.getOrderNumber());
+        return OrderResponse.from(order);
     }
 }

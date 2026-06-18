@@ -15,7 +15,9 @@ public enum ErrorCode {
     INVALID_ORDER_STATUS("INVALID_ORDER_STATUS", "Order is not in a valid state for this operation", HttpStatus.BAD_REQUEST),
     PAYMENT_AMOUNT_MISMATCH("PAYMENT_AMOUNT_MISMATCH", "Payment amount does not match order amount", HttpStatus.BAD_REQUEST),
     DUPLICATE_PAYMENT("DUPLICATE_PAYMENT", "Payment already exists for this order", HttpStatus.CONFLICT),
-    STOCK_RESERVATION_FAILED("STOCK_RESERVATION_FAILED", "Failed to reserve stock, please retry", HttpStatus.CONFLICT);
+    STOCK_RESERVATION_FAILED("STOCK_RESERVATION_FAILED", "Failed to reserve stock, please retry", HttpStatus.CONFLICT),
+    CANCEL_NOT_ALLOWED("CANCEL_NOT_ALLOWED", "Order cannot be cancelled in its current status", HttpStatus.BAD_REQUEST),
+    REFUND_NOT_FOUND("REFUND_NOT_FOUND", "No refundable payment found for this order", HttpStatus.NOT_FOUND);
 
     private final String code;
     private final String message;

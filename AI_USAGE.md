@@ -37,3 +37,10 @@
 ## Notes
 
 All AI-generated code was reviewed, understood, and validated before inclusion. The overall architecture, technology choices, and correctness of business logic were human-directed throughout.
+
+
+
+Can you Create a functionality of Cancel/Refund the order 
+after it booked successfully
+
+We have to refund the payment and restore the inventory also
