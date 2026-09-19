@@ -61,7 +61,7 @@ public class KafkaConfig {
         return factory;
     }
 
-    // Separate factory for RefundRequestedEvent — different target type
+    // I ahve created new factory for RefundRequestedEvent -> different target type
     @Bean
     public ConsumerFactory<String, RefundRequestedEvent> refundConsumerFactory() {
         JsonDeserializer<RefundRequestedEvent> deserializer =
@@ -96,6 +96,7 @@ public class KafkaConfig {
         return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3L));
     }
 
+    // refund error handleer
     @Bean
     public DefaultErrorHandler refundErrorHandler(KafkaTemplate<String, Object> kafkaTemplate) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate,

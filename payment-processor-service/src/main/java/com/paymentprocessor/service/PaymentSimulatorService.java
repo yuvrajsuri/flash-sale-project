@@ -74,17 +74,16 @@ public class PaymentSimulatorService {
         log.info("Processed payment for orderId={} result={}", event.getOrderId(), status);
     }
 
-    // Refunds succeed 95% of the time (banks rarely reject refunds)
+    // Refunds succeed 95% of the time (banks rarely reject refunds) 
+    // tired to add a simulator because not always your refund get approved
     @Transactional
     public void processRefund(RefundRequestedEvent event) {
-        // Idempotency: if we already processed a refund for this orderId, skip
         processorPaymentRepository.findByOrderId(event.getOrderId()).ifPresent(existingPayment -> {
             if (existingPayment.getStatus() == ProcessorPaymentStatus.REFUNDED) {
                 log.warn("Duplicate refund.requested for orderId: {} — already refunded, skipping",
                         event.getOrderId());
                 return;
             }
-            // Mark the original payment record as REFUNDED
             existingPayment.setStatus(ProcessorPaymentStatus.REFUNDED);
             processorPaymentRepository.save(existingPayment);
         });
@@ -107,7 +106,6 @@ public class PaymentSimulatorService {
         log.info("Processed refund for orderId={} result={}", event.getOrderId(), result.getStatus());
     }
 
-    // Mode 1: random with configurable rate, Mode 2: forced via forceStatus field
     private boolean determineOutcome(String forceStatus) {
         return determineOutcome(forceStatus, successRate);
     }

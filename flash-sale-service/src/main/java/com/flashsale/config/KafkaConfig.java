@@ -26,6 +26,8 @@ public class KafkaConfig {
     @Value("${app.kafka.topics.payment-failed}") private String paymentFailed;
     @Value("${app.kafka.topics.payment-requested-dlq}") private String paymentRequestedDlq;
     @Value("${app.kafka.topics.payment-result-dlq}") private String paymentResultDlq;
+
+        // Topics for refund Beans
     @Value("${app.kafka.topics.refund-requested}") private String refundRequested;
     @Value("${app.kafka.topics.refund-success}") private String refundSuccess;
     @Value("${app.kafka.topics.refund-failed}") private String refundFailed;
@@ -46,6 +48,8 @@ public class KafkaConfig {
     @Bean public NewTopic paymentResultDlqTopic() {
         return TopicBuilder.name(paymentResultDlq).partitions(1).replicas(1).build();
     }
+
+    // Topics for refund 
     @Bean public NewTopic refundRequestedTopic() {
         return TopicBuilder.name(refundRequested).partitions(3).replicas(1).build();
     }

@@ -8,7 +8,7 @@ public enum OrderStatus {
     PAYMENT_FAILED,
     FAILED,
     EXPIRED,
-    CANCELLED,        // cancelled before payment was confirmed
-    REFUND_PENDING,   // cancellation of a confirmed order — awaiting refund from processor
-    REFUNDED          // refund successfully processed
+    CANCELLED,        
+    REFUND_PENDING,   
+    REFUNDED          
 }

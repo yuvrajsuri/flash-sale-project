@@ -8,9 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-// KafkaTemplate is Spring's wrapper around the Kafka producer API.
-// .send(topic, key, value) sends the message. The key determines which partition it goes to
-// (same key = same partition = guaranteed ordering for that key).
 @Slf4j
 @Component
 @RequiredArgsConstructor

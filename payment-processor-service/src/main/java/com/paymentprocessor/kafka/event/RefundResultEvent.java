@@ -12,6 +12,6 @@ import lombok.NoArgsConstructor;
 public class RefundResultEvent {
     private String orderId;
     private String paymentId;
-    private String status;   // "SUCCESS" or "FAILED"
+    private String status;   
     private String reason;
 }
