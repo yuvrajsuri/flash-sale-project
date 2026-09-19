@@ -15,9 +15,20 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            "WHERE p.id = :id AND (p.stock - p.reservedStock) >= :qty")
     int reserveStock(@Param("id") Long id, @Param("qty") int qty);
 
-    // Release reserved stock back to available pool (on payment failure/expiry)
+    // Release reserved stock back to available pool (on payment failure/expiry/cancel of unpaid order)
     @Modifying
     @Query("UPDATE Product p SET p.reservedStock = p.reservedStock - :qty " +
            "WHERE p.id = :id AND p.reservedStock >= :qty")
     int releaseStock(@Param("id") Long id, @Param("qty") int qty);
+
+
+    // for cancel and refund feature
+    @Modifying
+    @Query("UPDATE Product p SET p.stock = p.stock - :qty, p.reservedStock = p.reservedStock - :qty " +
+           "WHERE p.id = :id AND p.reservedStock >= :qty")
+    int confirmSale(@Param("id") Long id, @Param("qty") int qty);
+
+    @Modifying
+    @Query("UPDATE Product p SET p.stock = p.stock + :qty WHERE p.id = :id")
+    int restoreStock(@Param("id") Long id, @Param("qty") int qty);
 }

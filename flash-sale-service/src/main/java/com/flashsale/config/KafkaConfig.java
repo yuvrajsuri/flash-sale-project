@@ -27,6 +27,12 @@ public class KafkaConfig {
     @Value("${app.kafka.topics.payment-requested-dlq}") private String paymentRequestedDlq;
     @Value("${app.kafka.topics.payment-result-dlq}") private String paymentResultDlq;
 
+        // Topics for refund Beans
+    @Value("${app.kafka.topics.refund-requested}") private String refundRequested;
+    @Value("${app.kafka.topics.refund-success}") private String refundSuccess;
+    @Value("${app.kafka.topics.refund-failed}") private String refundFailed;
+    @Value("${app.kafka.topics.refund-result-dlq}") private String refundResultDlq;
+
     @Bean public NewTopic paymentRequestedTopic() {
         return TopicBuilder.name(paymentRequested).partitions(3).replicas(1).build();
     }
@@ -41,6 +47,20 @@ public class KafkaConfig {
     }
     @Bean public NewTopic paymentResultDlqTopic() {
         return TopicBuilder.name(paymentResultDlq).partitions(1).replicas(1).build();
+    }
+
+    // Topics for refund 
+    @Bean public NewTopic refundRequestedTopic() {
+        return TopicBuilder.name(refundRequested).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic refundSuccessTopic() {
+        return TopicBuilder.name(refundSuccess).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic refundFailedTopic() {
+        return TopicBuilder.name(refundFailed).partitions(3).replicas(1).build();
+    }
+    @Bean public NewTopic refundResultDlqTopic() {
+        return TopicBuilder.name(refundResultDlq).partitions(1).replicas(1).build();
     }
 
     // Retry 3 times (1 second apart), then route to DLQ
